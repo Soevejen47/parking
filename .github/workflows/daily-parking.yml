@@ -2,15 +2,12 @@ name: Daily parking
 
 on:
   schedule:
-    # Danish local time, including daylight saving time.
-    - cron: "12 0 * * *"
-      timezone: "Europe/Copenhagen"
-
-    - cron: "42 0 * * *"
-      timezone: "Europe/Copenhagen"
-
-    - cron: "27 1 * * *"
-      timezone: "Europe/Copenhagen"
+    # Plain UTC: with `timezone:` these never fired (night of 2026-12-01).
+    # All land after Danish midnight in winter (UTC+1) and summer (UTC+2).
+    # The `check` job turns later triggers into no-ops once one succeeds.
+    - cron: "12 23 * * *"
+    - cron: "42 23 * * *"
+    - cron: "27 0 * * *"
 
   # Allow manual runs from the Actions tab.
   workflow_dispatch:
