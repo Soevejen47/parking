@@ -2,19 +2,20 @@ name: Daily parking
 
 on:
   schedule:
-    # Plain UTC: with `timezone:` these never fired (night of 2026-12-01).
-    # All land after Danish midnight in winter (UTC+1) and summer (UTC+2).
-    # The `check` job turns later triggers into no-ops once one succeeds.
-    - cron: "12 23 * * *"
-    - cron: "42 23 * * *"
-    - cron: "27 0 * * *"
+    # Every 30 min, all day: GitHub fires schedules hours late (23 h late on
+    # 2026-12-03, which registered at 23:05 for a day that was almost over),
+    # so no fixed time is safe. The `check` job lets only the first trigger
+    # after Danish midnight register; every other trigger is a no-op.
+    # Plain UTC: with `timezone:` nothing fired (night of 2026-12-01).
+    - cron: "12,42 * * * *"
 
   # Allow manual runs from the Actions tab.
   workflow_dispatch:
 
 permissions:
   contents: read
-  actions: read
+  # write: the keep-alive step re-enables this workflow (see `register`).
+  actions: write
 
 env:
   TZ: Europe/Copenhagen
@@ -56,7 +57,7 @@ jobs:
             --repo "${{ github.repository }}" \
             --workflow daily-parking.yml \
             --status success \
-            --limit 50 \
+            --limit 100 \
             --json databaseId,startedAt 2>/dev/null) \
             || runs=""
 
@@ -71,7 +72,7 @@ jobs:
 
           for run_id in $(echo "$runs" | jq -r \
             --argjson since "$since" \
-            '.[] | select((.startedAt | fromdateiso8601) >= $since) | .databaseId'); do
+            'sort_by(.startedAt) | .[] | select((.startedAt | fromdateiso8601) >= $since) | .databaseId'); do
 
             jobs=$(gh run view "$run_id" \
               --repo "${{ github.repository }}" \
@@ -132,28 +133,11 @@ jobs:
 
           python parking.py | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload Playwright trace
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-trace-${{ github.run_id }}-${{ github.run_attempt }}
-          path: trace.zip
-          if-no-files-found: ignore
-          retention-days: 14
-
-      - name: Notify Discord on failure
-        if: failure()
+      # GitHub disables schedules in a public repo after 60 days without
+      # repo activity. Re-enabling the workflow counts as activity.
+      - name: Keep the schedule alive
         env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          case "$DISCORD_WEBHOOK" in
-            https://*) ;;
-            *)
-              echo "DISCORD_WEBHOOK is not a URL, skipping Discord notification."
-              exit 0
-              ;;
-          esac
-
-          curl -sS -H "Content-Type: application/json" \
-            --data '{"content":"Daily parking run failed: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"}' \
-            "$DISCORD_WEBHOOK"
+          gh api -X PUT "repos/${{ github.repository }}/actions/workflows/daily-parking.yml/enable" \
+            || echo "::warning::Keep-alive call failed -- the schedule may stop after 60 quiet days."

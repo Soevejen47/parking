@@ -85,36 +85,50 @@ def parse_registrations(raw: str) -> list[tuple[str, str]]:
     are dropped (first occurrence wins) so an accidental copy-paste does
     not cause a double-submit. Lines/entries that are empty or commented
     with '#' are skipped.
+
+    Errors name an entry by its position, never its content: on GitHub
+    Actions this output lands in a public log.
     """
     items: list[tuple[str, str]] = []
     seen: set[str] = set()
+    # Drop whole comment lines first -- a comment may contain commas.
+    lines = [ln for ln in raw.splitlines() if not ln.strip().startswith("#")]
+    number = 0
     # Support both comma and newline separators -- both feel natural.
-    for chunk in raw.replace("\n", ",").split(","):
+    for chunk in ",".join(lines).split(","):
         entry = chunk.strip()
         if not entry or entry.startswith("#"):
             continue
+        number += 1
         if ":" not in entry:
             raise ValueError(
-                f"Bad REGISTRATIONS entry {entry!r} -- expected 'PLATE:email'"
+                f"Bad REGISTRATIONS entry #{number} -- expected 'PLATE:email'"
             )
         plate, email = entry.split(":", 1)
         plate = plate.strip().upper()
         email = email.strip()
         if not plate or not email:
-            raise ValueError(f"Bad REGISTRATIONS entry {entry!r}")
+            raise ValueError(f"Bad REGISTRATIONS entry #{number}")
         if not PLATE_RE.match(plate):
             raise ValueError(
-                f"Bad plate {plate!r} -- expected 2 letters + 5 digits "
-                f"(e.g. AB12345)"
+                f"Bad plate in REGISTRATIONS entry #{number} -- expected "
+                f"2 letters + 5 digits (e.g. AB12345)"
             )
         if plate in seen:
-            print(f"[*] Skipping duplicate plate {plate}", file=sys.stderr)
+            print(f"[*] Skipping duplicate plate (entry #{number})", file=sys.stderr)
             continue
         seen.add(plate)
         items.append((plate, email))
     if not items:
         raise ValueError("REGISTRATIONS is empty after parsing")
     return items
+
+
+def redact(text: str, *secrets: str) -> str:
+    """Hide plates and emails -- the Actions log of a public repo is public."""
+    for secret in secrets:
+        text = re.sub(re.escape(secret), "***", text, flags=re.IGNORECASE)
+    return text
 
 
 def is_success(message: str) -> bool:
@@ -288,17 +302,17 @@ def main() -> int:
     ok_count = 0
     print()
     print("=" * 72)
-    for plate, message, error in results:
-        if error is not None:
-            all_ok = False
-            print(f"[FAIL] {plate}: {error}")
-            continue
-        ok = is_success(message)
-        all_ok = all_ok and ok
-        if ok:
+    # Cars are named by their position in REGISTRATIONS. The portal's success
+    # text repeats the plate and the car model, so it is not printed at all.
+    for number, ((plate, email), (_, message, error)) in enumerate(
+        zip(registrations, results), start=1
+    ):
+        if error is None and is_success(message):
             ok_count += 1
-        label = "OK  " if ok else "FAIL"
-        print(f"[{label}] {plate}: {message}")
+            print(f"[OK  ] car {number}")
+        else:
+            all_ok = False
+            print(f"[FAIL] car {number}: {redact(error or message, plate, email)}")
     print("=" * 72)
     print(f"[*] {ok_count}/{len(results)} OK")
 

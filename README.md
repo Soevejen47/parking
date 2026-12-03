@@ -15,7 +15,9 @@ test
    portal (the link's token changes daily, so the script reads its `href`
    dynamically -- nothing is hardcoded).
 5. Submits the portal form once per `PLATE:receipt-email` entry.
-6. Prints a per-plate summary; exits non-zero if any plate failed.
+6. Prints one result line per car (`car 1`, `car 2`, ... in `REGISTRATIONS`
+   order); exits non-zero if any car failed. Plates and emails are never
+   printed, because the Actions log of a public repo is public.
 
 ## Requirements
 
@@ -85,19 +87,15 @@ CD67890:bob@example.com
 
 The permit only covers the day you register it, so the workflow at
 [.github/workflows/daily-parking.yml](.github/workflows/daily-parking.yml)
-fires just past local midnight. GitHub cron is UTC; the triggers are
-chosen to land after midnight in both Danish winter and summer:
+runs every 30 minutes, all day (`12,42 * * * *`). GitHub fires scheduled
+triggers late, sometimes by many hours, so no fixed time is safe: a
+trigger meant for 00:12 has fired at 23:05 the next evening.
 
-| Trigger (UTC) | Copenhagen winter | Copenhagen summer | Role     |
-| ------------- | ----------------- | ----------------- | -------- |
-| `23:12`       | `00:12`           | `01:12`           | primary  |
-| `23:42`       | `00:42`           | `01:42`           | fallback |
-| `00:27`       | `01:27`           | `02:27`           | fallback |
-
-GitHub can delay or skip scheduled triggers, so the two fallbacks act as
-a safety net. A `check` job guards every run: once any run has succeeded
-that night, the remaining triggers detect it and skip the work, so the
-car is registered at most once per night.
+A `check` job guards every run. The first trigger after Danish midnight
+registers the car; every later trigger that day sees the successful
+registration and skips the work, so the car is registered at most once
+per day. The guard uses the Danish calendar day, so daylight saving time
+needs no change.
 
 Add these in **Settings -> Secrets and variables -> Actions -> Secrets**:
 
@@ -128,8 +126,9 @@ project folder so `.env` is loaded.
 - **One plate fails, others succeed** -- the script keeps going after
   per-plate errors. Check the summary at the bottom of the Actions log.
 - **Workflow not running on schedule** -- GitHub disables scheduled
-  workflows on repos that have had no activity for 60 days. Push any
-  commit to wake it up, or trigger it manually.
+  workflows on public repos that have had no activity for 60 days. The
+  workflow re-enables itself after every registration to prevent that.
+  If it stopped anyway, enable it again under **Actions -> Daily parking**.
 
 ## Safety notes
 
@@ -142,6 +141,7 @@ project folder so `.env` is loaded.
 ## Files
 
 - `parking.py` -- the script
+- `test_parking.py` -- checks for the config parser (`python test_parking.py`)
 - `requirements.txt` -- pinned Python deps
 - `.env.example` -- template for your secrets
 - `.gitignore` -- excludes `.env`, virtualenvs, caches
