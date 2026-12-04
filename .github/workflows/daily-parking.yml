@@ -98,13 +98,16 @@ jobs:
     needs: check
     if: needs.check.outputs.proceed == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
 
     env:
       LOGIN_EMAIL: ${{ secrets.LOGIN_EMAIL }}
       LOGIN_PASSWORD: ${{ secrets.LOGIN_PASSWORD }}
       REGISTRATIONS: ${{ secrets.REGISTRATIONS }}
       HEADLESS: "1"
+      # Keep trying for about 18 minutes: GitHub may not send another
+      # trigger for hours (one arrived in 16 h on 2026-12-04, and it failed).
+      MAX_ATTEMPTS: "8"
 
     steps:
       - name: Checkout

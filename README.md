@@ -62,7 +62,7 @@ Flip it to `1` once it works.
 | `REGISTRATIONS`  | yes      | -       | One or more `PLATE:receipt-email` entries (see below) |
 | `HEADLESS`       | no       | `0`     | `1` to hide the browser window                        |
 | `TIMEOUT_MS`     | no       | `20000` | Per-action Playwright timeout, in ms                  |
-| `MAX_ATTEMPTS`   | no       | `2`     | Retries on transient timeouts (login / portal open)   |
+| `MAX_ATTEMPTS`   | no       | `2`     | Tries on timeouts; waits 30 s, 60 s, ... (workflow: 8) |
 
 ### REGISTRATIONS format
 

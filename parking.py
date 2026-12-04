@@ -249,6 +249,11 @@ def run_once(
             return results
 
         except Exception:
+            # Which page were we stuck on? The only clue when the login fails.
+            try:
+                print(f"[!] stuck on {page.url} (title: {page.title()!r})", file=sys.stderr)
+            except Exception:
+                pass
             if tracing_active:
                 try:
                     context.tracing.stop(path=TRACE_PATH)
@@ -289,7 +294,8 @@ def main() -> int:
                 file=sys.stderr,
             )
             if attempt < MAX_ATTEMPTS:
-                time.sleep(RETRY_DELAY_SECONDS)
+                # Wait longer each time: 30 s, 60 s, 90 s, ...
+                time.sleep(RETRY_DELAY_SECONDS * attempt)
         except Exception as exc:
             print(f"[!] fatal: {exc!r}", file=sys.stderr)
             return EXIT_FAILURE
